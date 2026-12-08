@@ -133,7 +133,7 @@ lokal und gewährt schreibgeschützten Zugriff.
 
 ## Lizenz
 
-[MIT](LICENSE.md) © 2026 Michael Freimüller
+Grader steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE). Nicht-kommerzielle Nutzung ist erlaubt, auch durch Schulen und Lehrkräfte. Für kommerzielle Nutzung braucht es eine Erlaubnis: Kontakt über das GitHub-Profil des Repository-Inhabers. Ältere Versionen bleiben unter der Lizenz, unter der sie veröffentlicht wurden (vor diesem Lizenzwechsel: MIT).
 
 ## Rechtlicher Hinweis
 
