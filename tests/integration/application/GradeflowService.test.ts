@@ -17,7 +17,9 @@ import { OverwriteNeedsConfirmationError } from '../../../src/application/Gradef
 import type {
   GradeflowDeps,
   GradeflowProgressDto,
+  MatchOverride,
   PrepareInput,
+  ProposalsDto,
   SaveRow,
 } from '../../../src/application/GradeflowTypes';
 import type { MaterialKind } from '../../../src/domain/gradeflow/WorkspaceMaterial';
@@ -616,6 +618,14 @@ describe('GradeflowService', () => {
             current: { symbol: 'MINUS', score: null, note: 'Alter Kommentar' },
           },
           { studentId: 's-anna', proposal: null, comment: '', flags: [], current: null },
+          {
+            studentId: 's-zoe',
+            proposal: { symbol: 'MINUS', score: null },
+            comment: 'Keine Abgabe.',
+            flags: [],
+            current: null,
+            noHandin: { hold: 'unassigned-handins' },
+          },
         ],
         missingStudentIds: ['s-anna'],
         costUsd: 0.42,
@@ -931,7 +941,7 @@ describe('GradeflowService', () => {
     it('rejects rows of students that are not part of the run', async () => {
       const runId = await proposed();
 
-      expect(errorOf(await service.save(runId, rowsOf({ studentId: 's-zoe', symbol: 'PLUS' }), false))).toBeInstanceOf(ValidationError);
+      expect(errorOf(await service.save(runId, rowsOf({ studentId: 's-outsider', symbol: 'PLUS' }), false))).toBeInstanceOf(ValidationError);
     });
 
     it('needs a finished agent run', async () => {
@@ -1050,6 +1060,211 @@ describe('GradeflowService', () => {
 
       expect((errorOf(await running) as AgentRunError).code).toBe('CANCELLED');
       expect(builder.cleaned).toEqual(['/ws/1']);
+    });
+  });
+
+  describe('students without a hand-in', () => {
+    const ZOE_HOLD = (result: ProposalsDto): unknown => result.rows.find((r) => r.studentId === 's-zoe')?.noHandin;
+
+    const markAbsent = async (studentId: string): Promise<void> => {
+      const courseRepo = new SqliteCourseRepository(db);
+      const studentRepo = new SqliteStudentRepository(db);
+      const roster = new CourseRosterService(courseRepo, studentRepo, new SqliteCourseRosterRepository(db));
+      const sessions = new SessionService(new SqliteSessionRepository(db), courseRepo, studentRepo, roster);
+      valueOf(await sessions.setAbsence(sessionId, studentId, true));
+    };
+
+    const started = async (
+      patch: Partial<PrepareInput> = {},
+      overrideList: MatchOverride[] = [],
+      beforeStart: () => Promise<void> = async () => undefined,
+    ): Promise<{ runId: string; result: ProposalsDto }> => {
+      const runId = await prepared(patch);
+      valueOf(await service.confirm(runId, overrideList));
+      await beforeStart();
+      runner.respond = (tokens) =>
+        outcome({
+          version: 1,
+          results: Object.values(tokens).map((token) => ({
+            token,
+            ...(patch.assessmentId === numericId ? { score: 5 } : { symbol: 'PLUS' }),
+            comment: 'ok',
+          })),
+        });
+      return { runId, result: valueOf(await service.start(runId, () => undefined)) };
+    };
+
+    it('proposes MINUS with "Keine Abgabe." after the graded rows, ticked-ready (hold null)', async () => {
+      directory.folders = [MAX_FOLDER, ANNA_FOLDER];
+
+      const { result } = await started();
+
+      expect(result.rows.map((r) => r.studentId)).toEqual(['s-max', 's-anna', 's-zoe']);
+      expect(result.rows[2]).toEqual({
+        studentId: 's-zoe',
+        proposal: { symbol: 'MINUS', score: null },
+        comment: 'Keine Abgabe.',
+        flags: [],
+        current: null,
+        noHandin: { hold: null },
+      });
+      expect(result.missingStudentIds).toEqual([]);
+      expect(result.rows[0]).not.toHaveProperty('noHandin');
+    });
+
+    it('holds a student who has a result already, with the current result shown', async () => {
+      directory.folders = [MAX_FOLDER, ANNA_FOLDER];
+      valueOf(await gradingService.recordPerformance({ studentId: 's-zoe', assessmentId: tertiaryId, symbol: 'PLUS' }));
+
+      const { result } = await started();
+
+      expect(ZOE_HOLD(result)).toEqual({ hold: 'has-result' });
+      expect(result.rows[2]?.current).toMatchObject({ symbol: 'PLUS' });
+    });
+
+    it('holds an absent student, reading the absence at start', async () => {
+      directory.folders = [MAX_FOLDER, ANNA_FOLDER];
+
+      const { result } = await started({}, [], () => markAbsent('s-zoe'));
+
+      expect(ZOE_HOLD(result)).toEqual({ hold: 'absent' });
+    });
+
+    it('holds a student when a hand-in belongs to nobody', async () => {
+      const { result } = await started({}, []); // the stranger's folder and 'readme'
+
+      expect(ZOE_HOLD(result)).toEqual({ hold: 'unassigned-handins' });
+    });
+
+    it('holds a student when only an unrecognised folder exists', async () => {
+      directory.folders = [MAX_FOLDER, ANNA_FOLDER, 'readme'];
+
+      const { result } = await started();
+
+      expect(ZOE_HOLD(result)).toEqual({ hold: 'unassigned-handins' });
+    });
+
+    it('holds a student when only an unassigned hand-in exists', async () => {
+      directory.folders = [MAX_FOLDER, ANNA_FOLDER, STRANGER_FOLDER];
+
+      const { result } = await started();
+
+      expect(ZOE_HOLD(result)).toEqual({ hold: 'unassigned-handins' });
+    });
+
+    it('prefers has-result over absent and absent over unassigned hand-ins', async () => {
+      valueOf(await gradingService.recordPerformance({ studentId: 's-zoe', assessmentId: tertiaryId, symbol: 'PLUS' }));
+      valueOf(await gradingService.recordPerformance({ studentId: 's-anna', assessmentId: tertiaryId, symbol: 'PLUS' }));
+      await markAbsent('s-zoe');
+      await markAbsent('s-anna');
+      directory.folders = [MAX_FOLDER, ANNA_FOLDER, STRANGER_FOLDER, 'readme'];
+
+      const both = await started({}, [{ moodleId: '222', studentId: null }]);
+      expect(ZOE_HOLD(both.result)).toEqual({ hold: 'has-result' });
+      expect(both.result.rows.find((r) => r.studentId === 's-anna')?.noHandin).toEqual({ hold: 'has-result' });
+    });
+
+    it('lets absent beat unassigned hand-ins', async () => {
+      await markAbsent('s-zoe');
+
+      const { result } = await started(); // stranger and readme as well
+
+      expect(ZOE_HOLD(result)).toEqual({ hold: 'absent' });
+    });
+
+    it('gives no row to a student the teacher assigned a hand-in to', async () => {
+      const { result } = await started({}, [{ moodleId: '333', studentId: 's-zoe' }]);
+
+      expect(result.rows.map((r) => r.studentId)).toEqual(['s-max', 's-anna', 's-zoe']);
+      expect(result.rows.filter((r) => r.noHandin !== undefined)).toEqual([]);
+    });
+
+    it('proposes MINUS, held, for a student whose hand-in the teacher skipped', async () => {
+      directory.folders = [MAX_FOLDER, ANNA_FOLDER];
+
+      const { result } = await started({}, [{ moodleId: '222', studentId: null }]);
+
+      expect(result.rows.map((r) => r.studentId)).toEqual(['s-max', 's-anna', 's-zoe']);
+      expect(result.rows.filter((r) => r.noHandin !== undefined).map((r) => [r.studentId, r.noHandin])).toEqual([
+        ['s-anna', { hold: 'unassigned-handins' }],
+        ['s-zoe', { hold: 'unassigned-handins' }],
+      ]);
+    });
+
+    it('adds no rows to a numeric run and still refuses to save them', async () => {
+      const { runId, result } = await started({ assessmentId: numericId, solutionPath: null });
+
+      expect(result.rows.map((r) => r.studentId)).toEqual(['s-max', 's-anna']);
+      expect(result.rows.some((r) => r.noHandin !== undefined)).toBe(false);
+      const error = errorOf(await service.save(runId, rowsOf({ studentId: 's-zoe', score: 3 }), false));
+      expect(error).toBeInstanceOf(ValidationError);
+    });
+
+    it('saves a ticked row as MINUS with the note and nothing for unticked rows', async () => {
+      directory.folders = [MAX_FOLDER, ANNA_FOLDER];
+      const { runId } = await started();
+
+      const saved = valueOf(
+        await service.save(
+          runId,
+          rowsOf(
+            { studentId: 's-zoe', symbol: 'MINUS', comment: 'Keine Abgabe.' },
+            { studentId: 's-max', symbol: 'PLUS', include: false },
+          ),
+          false,
+        ),
+      );
+
+      expect(saved).toEqual({ saved: 1, failed: [] });
+      const performances = await gradingService.getPerformancesByAssessment(tertiaryId);
+      expect(performances.map((p) => [p.studentId, p.symbol])).toEqual([['s-zoe', 'MINUS']]);
+      expect(notesOf(performances[0]!.id)).toEqual(['Keine Abgabe.']);
+    });
+
+    it('saves nothing when the no-handin row is unticked', async () => {
+      directory.folders = [MAX_FOLDER, ANNA_FOLDER];
+      const { runId } = await started();
+
+      const saved = valueOf(await service.save(runId, rowsOf({ studentId: 's-zoe', symbol: 'MINUS', include: false }), false));
+
+      expect(saved).toEqual({ saved: 0, failed: [] });
+      expect(await gradingService.getPerformancesByAssessment(tertiaryId)).toEqual([]);
+    });
+
+    it('still refuses a student outside the course', async () => {
+      const { runId } = await started();
+
+      expect(errorOf(await service.save(runId, rowsOf({ studentId: 's-outsider', symbol: 'MINUS' }), false))).toBeInstanceOf(
+        ValidationError,
+      );
+    });
+
+    it('asks to confirm replacing when a ticked no-handin row has a result', async () => {
+      valueOf(await gradingService.recordPerformance({ studentId: 's-zoe', assessmentId: tertiaryId, symbol: 'PLUS' }));
+      directory.folders = [MAX_FOLDER, ANNA_FOLDER];
+      const { runId } = await started();
+      const row = rowsOf({ studentId: 's-zoe', symbol: 'MINUS', comment: 'Keine Abgabe.' });
+
+      const refused = errorOf(await service.save(runId, row, false));
+
+      expect(refused).toBeInstanceOf(OverwriteNeedsConfirmationError);
+      expect((refused as OverwriteNeedsConfirmationError).count).toBe(1);
+      expect(valueOf(await service.save(runId, row, true)).saved).toBe(1);
+    });
+
+    it('never tells the workspace, the prompt or the agent about the students without a hand-in', async () => {
+      directory.folders = [MAX_FOLDER, ANNA_FOLDER];
+      await markAbsent('s-zoe');
+
+      await started();
+
+      const built = builder.inputs[0]!;
+      expect(built.handins.map((h) => h.studentId)).toEqual(['s-max', 's-anna']);
+      expect(built.pseudonyms.studentIds()).toEqual(['s-max', 's-anna']);
+      const request = runner.requests[0]!;
+      const seen = JSON.stringify([request.prompt, request.jsonSchema, built.outputInstructions]);
+      expect(seen).not.toMatch(/zoe|zorn|s-zoe|Keine Abgabe/i);
+      expect(debugLines.join('\n')).not.toMatch(/zoe|zorn|Keine Abgabe/i);
     });
   });
 

@@ -1,15 +1,17 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { isSkippedMaterialPath } from "../../domain/gradeflow/handinFileRules";
+import { docxKind, isSkippedMaterialPath } from "../../domain/gradeflow/handinFileRules";
 import { MaterialRole } from "../../domain/gradeflow/WorkspaceMaterial";
 import { ValidationError } from "../../shared/errors";
+import { writeMaterialReport } from "./DocxReportWriter";
 import { WorkspaceLimits } from "./WorkspaceLimits";
 import { isStrictlyInside } from "./workspacePaths";
 
 /**
  * Copies a teacher's assignment or solution folder into the workspace. The files are the teacher's
  * own: not scrubbed, not reported. Symlinks, special files, oversize files and everything
- * `isSkippedMaterialPath` names are left out. Messages never contain paths.
+ * `isSkippedMaterialPath` names are left out. Messages never contain paths. A `.docx` is copied and
+ * gets its formatting report next to it (`<name>.docx.format.md`); it may be bigger than other files.
  */
 export async function copyMaterialDir(
   role: MaterialRole,
@@ -36,13 +38,18 @@ export async function copyMaterialDir(
         await walk(entryRelative);
       } else if (entry.isFile()) {
         const { size } = await fs.stat(path.join(sourceDir, entry.name));
-        if (size > limits.maxFileBytes) continue;
+        const isWord = docxKind(entry.name) === "docx";
+        if (size > (isWord ? limits.maxArchiveBytes : limits.maxFileBytes)) continue;
         files += 1;
         bytes += size;
         if (files > limits.maxMaterialFiles || bytes > limits.maxMaterialBytes) {
           throw tooLarge();
         }
         await fs.copyFile(path.join(sourceDir, entry.name), targetPath);
+        if (isWord) {
+          const data = await fs.readFile(path.join(sourceDir, entry.name));
+          await writeMaterialReport(data, targetPath, entry.name, limits);
+        }
       }
     }
   };

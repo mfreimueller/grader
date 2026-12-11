@@ -70,6 +70,24 @@ describe('groupPreflight', () => {
     expect(group?.files[1]?.loneNameHits).toEqual([{ name: 'Anna', count: 2 }]);
   });
 
+  it('labels the Word kinds in German', () => {
+    const [group] = groupPreflight(
+      [
+        entry({ path: 'a', kind: 'docx-report' }),
+        entry({ path: 'b', kind: 'unreadable-docx' }),
+        entry({ path: 'c', kind: 'unsupported-format' }),
+      ],
+      nameOf,
+    );
+
+    expect(group?.files.map((f) => f.kindLabel)).toEqual([
+      'Word → Formatbericht',
+      'Word-Datei unlesbar',
+      'Format nicht unterstützt (.doc)',
+    ]);
+    expect(group?.files.map((f) => f.excludable)).toEqual([true, true, true]);
+  });
+
   it('lets only files in the workspace be excluded', () => {
     const [group] = groupPreflight(
       [entry({ path: 'a' }), entry({ path: 'b', kind: 'binary' }), entry({ path: 'c', kind: 'skipped' }), entry({ path: 'd', kind: 'too-large' })],

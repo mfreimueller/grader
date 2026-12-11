@@ -103,3 +103,29 @@ export function archiveKind(fileName: string): "zip" | "other-archive" | null {
     return "other-archive";
   return null;
 }
+
+/** `.docx` and macro-enabled `.docm` are read; the old binary `.doc` cannot be. */
+export function docxKind(fileName: string): "docx" | "legacy-doc" | null {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith(".docx") || lower.endsWith(".docm")) return "docx";
+  return lower.endsWith(".doc") ? "legacy-doc" : null;
+}
+
+const DOCX_PARTS: ReadonlySet<string> = new Set([
+  "word/document.xml",
+  "word/styles.xml",
+  "word/numbering.xml",
+  "word/_rels/document.xml.rels",
+  "word/footnotes.xml",
+  "word/endnotes.xml",
+  "word/comments.xml",
+]);
+const DOCX_HEADER_FOOTER = /^word\/(header|footer)\d*\.xml$|^word\/_rels\/(header|footer)\d*\.xml\.rels$/;
+
+/**
+ * The parts of a .docx the formatting report is built from. Everything else (`word/media/*`,
+ * `docProps/*` with author and last editor, `customXml/*`, embeddings) is never read.
+ */
+export function isDocxPartNeeded(entryName: string): boolean {
+  return DOCX_PARTS.has(entryName) || DOCX_HEADER_FOOTER.test(entryName);
+}

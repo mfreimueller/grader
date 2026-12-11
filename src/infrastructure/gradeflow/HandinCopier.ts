@@ -4,10 +4,12 @@ import {
   WorkspaceEntryKind,
   WorkspaceReportEntry,
 } from "../../domain/gradeflow/HandinWorkspaceBuilder";
+import { legacyDocNote, unreadableDocxNote } from "../../domain/gradeflow/docx/docxNotes";
 import {
   archiveKind,
   classifyContent,
   ContentEncoding,
+  docxKind,
   isSkippedPath,
 } from "../../domain/gradeflow/handinFileRules";
 import { countLines } from "../../domain/gradeflow/LineComments";
@@ -17,6 +19,7 @@ import {
   scrubNames,
   ScrubStudent,
 } from "../../domain/gradeflow/NameScrubber";
+import { docxReport, REPORT_SUFFIX } from "./DocxReportWriter";
 import { WorkspaceLimits } from "./WorkspaceLimits";
 import { isStrictlyInside } from "./workspacePaths";
 import { readZip, ZipItem } from "./ZipReader";
@@ -98,7 +101,7 @@ export class HandinCopier {
         continue;
       }
       const data = Buffer.from(file.content, "utf8");
-      if (data.length > this.limits.maxFileBytes) {
+      if (data.length > this.sizeLimit(names[names.length - 1] ?? "")) {
         this.add(this.plain(names, ROOT), "too-large");
         continue;
       }
@@ -113,6 +116,11 @@ export class HandinCopier {
       });
     }
     return copied;
+  }
+
+  /** A Word file may be bigger than other files (pictures); only its XML parts are ever read. */
+  private sizeLimit(fileName: string): number {
+    return docxKind(fileName) === "docx" ? this.limits.maxArchiveBytes : this.limits.maxFileBytes;
   }
 
   // ---- scrubbed names and collisions --------------------------------------------------------
@@ -213,9 +221,10 @@ export class HandinCopier {
     if (kind === "other-archive") {
       return this.add(this.plain(name, base), "unsupported-archive");
     }
+    const limit = this.sizeLimit(name);
     const { size } = await fs.lstat(abs);
-    const data = size > this.limits.maxFileBytes ? null : await fs.readFile(abs);
-    if (data === null || data.length > this.limits.maxFileBytes) {
+    const data = size > limit ? null : await fs.readFile(abs);
+    if (data === null || data.length > limit) {
       return this.add(this.plain(name, base), "too-large");
     }
     await this.store(name, data, base, "regular");
@@ -228,6 +237,8 @@ export class HandinCopier {
     base: PathState,
     as: "regular" | "nested-archive",
   ): Promise<{ segments: string[]; text: string | null }> {
+    const wordFile = as === "regular" ? docxKind(name) : null;
+    if (wordFile !== null) return this.storeWordFile(name, data, base, wordFile);
     const { segment, state } = this.scrub(name, base);
     const segments = [...base.segments, this.claim(base.segments, segment, "file")];
     const target = this.absolute(segments);
@@ -248,10 +259,39 @@ export class HandinCopier {
     return { segments, text: null };
   }
 
+  /**
+   * A Word file is replaced by `<name>.format.md`: the report (scrubbed like text), or a one-line note
+   * when the file cannot be read, so it is graded as a problem rather than as "nothing handed in".
+   */
+  private async storeWordFile(
+    name: string,
+    data: Buffer,
+    base: PathState,
+    kind: "docx" | "legacy-doc",
+  ): Promise<{ segments: string[]; text: string | null }> {
+    const { segment: shownName, state } = this.scrub(name, base);
+    const segments = [...base.segments, this.claim(base.segments, `${shownName}${REPORT_SUFFIX}`, "file")];
+    const target = this.absolute(segments);
+    const report = kind === "docx" ? await docxReport(data, this.limits) : null;
+    if (report === null || !report.ok) {
+      const note = kind === "docx" ? unreadableDocxNote(shownName) : legacyDocNote(shownName);
+      await fs.writeFile(target, note, "utf8");
+      this.add(segments, kind === "docx" ? "unreadable-docx" : "unsupported-format", this.hitsOf(state));
+      return { segments, text: null };
+    }
+    const content = scrubNames(report.value, this.students);
+    await fs.writeFile(target, content.text, "utf8");
+    this.add(segments, "docx-report", {
+      replacements: state.replacements + content.replacements,
+      loneNameHits: mergeHits(state.hits, content.loneNameHits),
+    });
+    return { segments, text: null };
+  }
+
   // ---- zip ----------------------------------------------------------------------------------
 
   private async extractZip(abs: string, name: string, base: PathState): Promise<void> {
-    const archive = await readZip(abs, this.limits, isSkippedPath);
+    const archive = await readZip(abs, this.limits, isSkippedPath, (entry) => this.sizeLimit(entry));
     if (!archive.ok) {
       return this.add(this.plain(name, base), "archive-error", {
         detail: archive.error.message,

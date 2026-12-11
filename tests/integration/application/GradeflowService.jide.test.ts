@@ -15,6 +15,7 @@ import {
 import type { BuildJideWorkspaceInput, BuiltJideWorkspace } from '../../../src/domain/gradeflow/JideWorkspaceBuilder';
 import { JideApiError, type JideHandin } from '../../../src/domain/jide/JideApi';
 import { Result } from '../../../src/domain/shared/Result';
+import { NotFoundError } from '../../../src/shared/errors';
 import { FsHandinWorkspaceBuilder } from '../../../src/infrastructure/gradeflow/FsHandinWorkspaceBuilder';
 import { SqliteFindingRepository } from '../../../src/infrastructure/persistence/SqliteFindingRepository';
 import { SqliteGradeRepository } from '../../../src/infrastructure/persistence/SqliteGradeRepository';
@@ -441,6 +442,82 @@ describe('GradeflowService: J;DE runs', () => {
       const runId = await proposed();
       const result = valueOf(await service.save(runId, rows({ include: false }), false));
       expect(result.jide).toEqual([]);
+    });
+  });
+
+  describe('students without a hand-in', () => {
+    const zoe = (id: string, hold: 'has-result' | 'absent' | 'unassigned-handins' | null) => ({
+      studentId: id,
+      proposal: { symbol: 'MINUS', score: null },
+      comment: 'Keine Abgabe.',
+      flags: [],
+      current: null,
+      noHandin: { hold },
+    });
+
+    it('adds a MINUS row without J;DE data for each student without a hand-in', async () => {
+      const runId = await confirmed();
+      runner.respond = () => output();
+      const result = valueOf(await service.start(runId, () => undefined));
+
+      expect(result.rows.map((r) => r.studentId)).toEqual(['s-max', 's-anna', 's-zoe']);
+      expect(result.rows[2]).toEqual(zoe('s-zoe', 'unassigned-handins'));
+      expect(result.rows[2]).not.toHaveProperty('jide');
+    });
+
+    it('has no hold when every J;DE hand-in is assigned', async () => {
+      api.handins = Result.ok([handin({}), handin({ handinId: '502', studentId: '12' })]);
+      const runId = await confirmed();
+      runner.respond = () => output();
+      const result = valueOf(await service.start(runId, () => undefined));
+
+      expect(result.rows[2]).toEqual(zoe('s-zoe', null));
+    });
+
+    it('saves the row in Grader but never sends it, and reports no error for it', async () => {
+      const runId = await proposed();
+      const result = valueOf(
+        await service.save(runId, rows({}, { studentId: 's-zoe', symbol: 'MINUS', comment: 'Keine Abgabe.' }), false),
+      );
+
+      expect(result.saved).toBe(2);
+      expect(result.jide).toEqual([{ studentId: 's-max', status: 'sent', message: null }]);
+      expect(api.puts.map((p) => p.handinId)).toEqual(['501']);
+    });
+
+    it('reports nothing for the row when every other row is sent already', async () => {
+      const runId = await proposed();
+      const result = valueOf(
+        await service.save(
+          runId,
+          rows({ include: false }, { studentId: 's-zoe', symbol: 'MINUS', comment: 'Keine Abgabe.' }),
+          false,
+        ),
+      );
+
+      expect(result.saved).toBe(1);
+      expect(result.jide).toEqual([]);
+      expect(api.puts).toEqual([]);
+      // nothing left to retry: the run is gone
+      expect(errorOf(await service.save(runId, [], false))).toBeInstanceOf(NotFoundError);
+    });
+
+    it('lets a retry after a failed J;DE send leave the saved no-handin row alone', async () => {
+      const runId = await proposed();
+      const original = api.put;
+      api.put = () => Result.fail(new JideApiError('J;DE ist nicht erreichbar.', 0));
+      const first = valueOf(
+        await service.save(runId, rows({}, { studentId: 's-zoe', symbol: 'MINUS', comment: 'Keine Abgabe.' }), false),
+      );
+      expect(first.saved).toBe(2);
+      expect(first.jide).toEqual([{ studentId: 's-max', status: 'error', message: 'J;DE ist nicht erreichbar.' }]);
+
+      api.put = original;
+      const retry = valueOf(
+        await service.save(runId, rows({ skipGrader: true }, { studentId: 's-zoe', include: false }), false),
+      );
+      expect(retry.saved).toBe(0);
+      expect(retry.jide).toEqual([{ studentId: 's-max', status: 'sent', message: null }]);
     });
   });
 });

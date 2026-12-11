@@ -39,6 +39,8 @@ export interface RunState {
   skill: { dir: string; model: AgentModel | null };
   students: (StudentName & { id: string })[];
   match: HandinMatchResult;
+  /** How many hand-in folders Moodle named in a way nobody could read; always 0 for a J;DE run. */
+  unrecognised: number;
   pseudonyms: PseudonymMap | null;
   workspace: BuiltWorkspace | null;
   abort: AbortController | null;

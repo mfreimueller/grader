@@ -3,6 +3,7 @@
 import type {
   CurrentResultDto,
   JideReviewDto,
+  NoHandinDto,
   ProposalsDto,
   ReviewFlag,
   SaveResultDto,
@@ -37,7 +38,21 @@ export interface ReviewRow {
   failure: string | null;
   /** Set for rows of a J;DE run. */
   jide: ReviewJide | null;
+  /** Set for the rows of students without a hand-in; null for graded rows. */
+  noHandin: NoHandinDto | null;
 }
+
+export const NO_HANDIN_JIDE_HINT = 'Zeilen ohne Abgabe werden nur in Grader gespeichert.';
+
+const NO_HANDIN_HINTS = {
+  'has-result': 'Nicht angehakt: Es gibt schon ein Ergebnis.',
+  absent: 'Nicht angehakt: in dieser Stunde als abwesend eingetragen.',
+  'unassigned-handins': 'Nicht angehakt: Es gibt Abgaben, die niemandem zugeordnet sind.',
+} as const;
+
+/** Why a no-handin row is not ticked; null when nothing holds it back or the row is a graded one. */
+export const noHandinHint = (noHandin: NoHandinDto | null): string | null =>
+  noHandin === null || noHandin.hold === null ? null : NO_HANDIN_HINTS[noHandin.hold];
 
 export function buildReviewRows(proposals: ProposalsDto, gradingType: ReviewGradingType): ReviewRow[] {
   return proposals.rows.map((r) => ({
@@ -49,9 +64,11 @@ export function buildReviewRows(proposals: ProposalsDto, gradingType: ReviewGrad
     flags: [...r.flags],
     current: r.current ? { ...r.current } : null,
     replaces: r.current !== null,
-    include: r.proposal !== null,
+    // A held no-handin row is proposed but left for the teacher to tick.
+    include: r.proposal !== null && (r.noHandin === undefined || r.noHandin.hold === null),
     saved: false,
     failure: null,
+    noHandin: r.noHandin ? { ...r.noHandin } : null,
     jide: r.jide
       ? {
           ...r.jide,

@@ -143,9 +143,13 @@ describe("FsSkillCatalog with the bundled starter skills", () => {
     ["sql-postgresql", null],
   ];
 
-  const all: Array<[string, "opus" | null]> = [...expected, ["java-jide", null]];
+  const all: Array<[string, "opus" | null]> = [
+    ...expected,
+    ["java-jide", null],
+    ["word-formatierung", null],
+  ];
 
-  it("ships seven valid skills with the specified ids and models", async () => {
+  it("ships eight valid skills with the specified ids and models", async () => {
     const { skills, invalid } = await new FsSkillCatalog(
       bundledDir,
       path.join(bundledDir, "does-not-exist"),
@@ -199,6 +203,53 @@ describe("FsSkillCatalog with the bundled starter skills", () => {
     }
   });
 
+  describe("completeness scale of the Java and SQL skills", () => {
+    const ids: string[] = [...expected.map(([id]) => id), "java-jide"];
+
+    const readText = (id: string): Promise<string> =>
+      fs.readFile(path.join(bundledDir, id, "SKILL.md"), "utf8");
+
+    const symbolSection = (id: string, text: string): string => {
+      const lines = text.split("\n");
+      const start = lines.findIndex((l) => l.startsWith("## Symbole"));
+      if (start === -1)
+        throw new Error(`${id}: SKILL.md has no "## Symbole" heading`);
+      const rest = lines.slice(start + 1);
+      const end = rest.findIndex((l) => l.startsWith("## "));
+      return [lines[start], ...(end === -1 ? rest : rest.slice(0, end))].join(
+        "\n",
+      );
+    };
+
+    it.each(ids)("%s offers only PLUS, WELLE and MINUS", async (id) => {
+      const section = symbolSection(id, await readText(id));
+      const defined = [
+        ...section.matchAll(/^- (PLUS_WELLE|MINUS_WELLE|PLUS|WELLE|MINUS):/gm),
+      ].map((m) => m[1]);
+      expect(defined).toEqual(["PLUS", "WELLE", "MINUS"]);
+      expect(section).toContain("PLUS_WELLE und MINUS_WELLE werden nie vergeben");
+    });
+
+    it.each(ids)("%s does not let mistakes lower the symbol", async (id) => {
+      const section = symbolSection(id, await readText(id));
+      expect(section).toContain("Fehler senken das Symbol nie");
+    });
+
+    it.each(ids)("%s still asks for mistakes in the comment", async (id) => {
+      expect(await readText(id)).toContain("Fehler gehören in den Kommentar");
+    });
+
+    it.each(ids)(
+      "%s leaves no graded-by-mistakes wording in the symbol section",
+      async (id) => {
+        const section = symbolSection(id, await readText(id));
+        expect(section).not.toMatch(
+          /kosten höchstens eine Stufe|Erhebliche Fehler|bessere Stufe/,
+        );
+      },
+    );
+  });
+
   describe("java-jide", () => {
     const read = (): Promise<string> =>
       fs.readFile(path.join(bundledDir, "java-jide", "SKILL.md"), "utf8");
@@ -219,6 +270,32 @@ describe("FsSkillCatalog with the bundled starter skills", () => {
       expect(text).toContain('mit "du" angesprochen (nie "Sie")');
       expect(text).toContain("Zeilenkommentare");
       expect(text).toMatch(/Nie Namen, Kürzel oder den Platzhalter STUDENT/);
+    });
+  });
+
+  describe("word-formatierung", () => {
+    const read = (): Promise<string> =>
+      fs.readFile(path.join(bundledDir, "word-formatierung", "SKILL.md"), "utf8");
+
+    it("is named and described in German", async () => {
+      const { skills } = await new FsSkillCatalog(bundledDir, bundledDir).list();
+      const skill = skills.find((s) => s.id === "word-formatierung");
+
+      expect(skill?.name).toBe("Word Formatierung");
+      expect(skill?.description).toContain("Word");
+    });
+
+    it("reads the formatting reports, uses the shared sections and uses no direct address", async () => {
+      const text = await read();
+
+      expect(text).toContain("OUTPUT_SCHEMA.md");
+      expect(text).toContain("ASSIGNMENT");
+      expect(text).toContain(".format.md");
+      for (const symbol of ["PLUS", "PLUS_WELLE", "WELLE", "MINUS_WELLE", "MINUS"])
+        expect(text).toContain(symbol);
+      for (const heading of ["## Vorgehen", "## Maßstab", "## Symbole", "## Punkte", "## Sonderfälle", "## Kommentar"])
+        expect(text).toContain(heading);
+      expect(/\b(du|dein\w*|Sie|Ihr\w*)\b/.exec(text)?.[0] ?? null).toBeNull();
     });
   });
 });

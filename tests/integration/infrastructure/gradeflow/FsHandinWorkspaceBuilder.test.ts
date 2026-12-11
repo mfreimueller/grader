@@ -572,18 +572,35 @@ describe("FsHandinWorkspaceBuilder", () => {
   });
 
   describe("failures", () => {
-    const gradeflowDirs = async (): Promise<string[]> =>
-      (await fs.readdir(os.tmpdir())).filter((n) => n.startsWith("gradeflow-")).sort();
+    // Only the workspaces this test creates: other test files build workspaces in the same tmp dir
+    // in parallel, so comparing the whole directory listing is racy.
+    let created: string[];
+    beforeEach(() => {
+      created = [];
+      const original = fs.mkdtemp.bind(fs);
+      jest.spyOn(fs, "mkdtemp").mockImplementation(async (prefix: string) => {
+        const dir = await original(prefix);
+        created.push(dir);
+        return dir;
+      });
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    const leftovers = async (): Promise<string[]> => {
+      const exists = await Promise.all(
+        created.map((dir) => fs.access(dir).then(() => true, () => false)),
+      );
+      return created.filter((_, i) => exists[i]);
+    };
 
     it("removes the partly built workspace when a hand-in folder is missing", async () => {
-      const before = await gradeflowDirs();
       const result = await builder.build(h.input([h.handin("s1", ["Nope_1_assignsubmission_file"])]));
       expect(result.ok).toBe(false);
-      expect(await gradeflowDirs()).toEqual(before);
+      expect(created).toHaveLength(1);
+      expect(await leftovers()).toEqual([]);
     });
 
     it("fails without leaving a workspace for a missing assignment or skill", async () => {
-      const before = await gradeflowDirs();
       const noAssignment = await builder.build(
         h.input([], { assignmentPath: path.join(h.src, "missing.md") }),
       );
@@ -592,7 +609,8 @@ describe("FsHandinWorkspaceBuilder", () => {
       );
       expect(noAssignment.ok).toBe(false);
       expect(noSkill.ok).toBe(false);
-      expect(await gradeflowDirs()).toEqual(before);
+      expect(created).toHaveLength(2);
+      expect(await leftovers()).toEqual([]);
     });
 
     it("fails for a missing solution", async () => {

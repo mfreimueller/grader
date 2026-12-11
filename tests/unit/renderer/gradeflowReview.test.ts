@@ -5,6 +5,8 @@ import {
   jideSendSummary,
   buildReviewRows,
   currentLabel,
+  noHandinHint,
+  NO_HANDIN_JIDE_HINT,
   overwriteCount,
   rowProblem,
   toSaveRows,
@@ -252,5 +254,95 @@ describe('J;DE rows', () => {
       ['s2', false, true, 'kaputt'],
     ]);
     expect(hasOpenJideProblems(rows)).toBe(false);
+  });
+});
+
+describe('rows of students without a hand-in', () => {
+  const noHandinDto = (hold: 'has-result' | 'absent' | 'unassigned-handins' | null, o: Partial<ReviewRowDto> = {}): ReviewRowDto =>
+    dtoRow({
+      studentId: 'z',
+      proposal: { symbol: 'MINUS', score: null },
+      comment: 'Keine Abgabe.',
+      noHandin: { hold },
+      ...o,
+    });
+  const rowsOf = (...dtos: ReviewRowDto[]): ReviewRow[] => buildReviewRows(proposals(dtos), 'TERTIARY');
+
+  it('ticks the row only when nothing holds it', () => {
+    const rows = rowsOf(
+      noHandinDto(null),
+      noHandinDto('has-result', { studentId: 'a' }),
+      noHandinDto('absent', { studentId: 'b' }),
+      noHandinDto('unassigned-handins', { studentId: 'c' }),
+    );
+
+    expect(rows.map((r) => [r.studentId, r.include, r.hasProposal, r.noHandin])).toEqual([
+      ['z', true, true, { hold: null }],
+      ['a', false, true, { hold: 'has-result' }],
+      ['b', false, true, { hold: 'absent' }],
+      ['c', false, true, { hold: 'unassigned-handins' }],
+    ]);
+    expect(rows.map((r) => r.symbol)).toEqual(['MINUS', 'MINUS', 'MINUS', 'MINUS']);
+  });
+
+  it('has no no-handin part for a graded row, and copies the hold', () => {
+    const dto = noHandinDto('absent');
+    const [graded, row] = rowsOf(dtoRow(), dto);
+
+    expect(graded?.noHandin).toBeNull();
+    row!.noHandin!.hold = null;
+    expect(dto.noHandin).toEqual({ hold: 'absent' });
+  });
+
+  it('maps every hold to its hint, and nothing for a free row or a graded row', () => {
+    expect(noHandinHint({ hold: 'has-result' })).toBe('Nicht angehakt: Es gibt schon ein Ergebnis.');
+    expect(noHandinHint({ hold: 'absent' })).toBe('Nicht angehakt: in dieser Stunde als abwesend eingetragen.');
+    expect(noHandinHint({ hold: 'unassigned-handins' })).toBe(
+      'Nicht angehakt: Es gibt Abgaben, die niemandem zugeordnet sind.',
+    );
+    expect(noHandinHint({ hold: null })).toBeNull();
+    expect(noHandinHint(null)).toBeNull();
+    expect(NO_HANDIN_JIDE_HINT).toBe('Zeilen ohne Abgabe werden nur in Grader gespeichert.');
+  });
+
+  it('saves a ticked row as MINUS with the note, and counts it when it replaces a result', () => {
+    const rows = rowsOf(noHandinDto(null, { current: { symbol: 'PLUS', score: null, note: null } }));
+
+    expect(toSaveRows(rows, 'TERTIARY')).toEqual([{ studentId: 'z', symbol: 'MINUS', comment: 'Keine Abgabe.', include: true }]);
+    expect(overwriteCount(rows)).toBe(1);
+  });
+
+  it('sends a held row only after the teacher ticked it', () => {
+    const rows = rowsOf(noHandinDto('absent'));
+    expect(toSaveRows(rows, 'TERTIARY')[0]?.include).toBe(false);
+    rows[0]!.include = true;
+    expect(toSaveRows(rows, 'TERTIARY')[0]?.include).toBe(true);
+  });
+
+  it('after a partial J;DE failure a retry only sends the failed row and leaves the saved no-handin row out', () => {
+    const jide = {
+      files: [{ path: 'Main.java', content: 'a\n' }],
+      lineComments: [],
+      submittedAt: null,
+      late: false,
+      testsPassed: null,
+      testsTotal: null,
+      graded: false,
+    };
+    const rows = rowsOf(dtoRow({ jide }), noHandinDto(null));
+
+    applySaveResult(rows, { saved: 2, failed: [], jide: [{ studentId: 's1', status: 'error', message: 'Gesperrt' }] });
+
+    expect(rows.map((r) => [r.studentId, r.saved, r.include])).toEqual([
+      ['s1', true, true],
+      ['z', true, false],
+    ]);
+    expect(toSaveRows(rows, 'TERTIARY')).toEqual([
+      {
+        studentId: 's1', symbol: 'WELLE', comment: 'Gut', include: true, lineComments: [], skipGrader: true, skipJide: false,
+      },
+      { studentId: 'z', symbol: 'MINUS', comment: 'Keine Abgabe.', include: false },
+    ]);
+    expect(jideSendSummary(rows)).toEqual({ sent: 0, newerHandin: 0, failed: 1 });
   });
 });

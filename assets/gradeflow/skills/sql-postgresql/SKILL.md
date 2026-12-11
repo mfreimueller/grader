@@ -1,6 +1,6 @@
 ---
 name: SQL PostgreSQL
-description: SQL für PostgreSQL, mittleres Niveau: bewertet werden Ergebniskorrektheit, Joins, Gruppierung, NULL-Behandlung und PostgreSQL-Syntax.
+description: SQL für PostgreSQL, mittleres Niveau: Symbole nur nach Vollständigkeit; Kommentare zu Ergebniskorrektheit, Joins, Gruppierung, NULL-Behandlung und PostgreSQL-Syntax.
 ---
 
 # SQL PostgreSQL
@@ -14,7 +14,9 @@ description: SQL für PostgreSQL, mittleres Niveau: bewertet werden Ergebniskorr
 
 ## Maßstab
 
-Die Beurteilung erfolgt auf mittlerem Niveau. Zuerst zählt das Ergebnis, danach die Qualität der Abfrage:
+Die folgenden Punkte bestimmen den Inhalt des Kommentars und, falls Punkte vergeben werden, die Punkte. Auf das Symbol haben sie keinen Einfluss; dafür zählt nur die Vollständigkeit (siehe Symbole).
+
+Das Niveau ist mittel. Zuerst zählt das Ergebnis, danach die Qualität der Abfrage:
 
 - Ergebniskorrektheit: richtige Zeilen und Spalten; eine Sortierung nur, wenn sie verlangt ist.
 - Joins korrekt (richtige Join-Bedingung, kein versehentliches kartesisches Produkt, passender Join-Typ).
@@ -38,13 +40,15 @@ Beurteilt wird gegen PostgreSQL. Syntax, die dort fehlschlägt, zählt als Fehle
 
 ## Symbole (Beurteilung ohne Punkte)
 
-Großzügig beurteilen: Entscheidend ist, ob die Aufgabe gelöst wurde, nicht ob die Abfrage fehlerfrei ist. Kleine Fehler wie ein fehlendes Semikolon, ein Tippfehler in einem Bezeichner oder ein Stilmangel kosten höchstens eine Stufe. Im Zweifel gilt die bessere Stufe.
+Das Symbol sagt nur, ob die Aufgabe bearbeitet wurde, nicht wie gut. Fehler senken das Symbol nie: Die Schüler/innen sollen ehrlich und selbstständig arbeiten und aus Fehlern lernen können. Benotet wird das Können bei Prüfungen, nicht hier. Fehler gehören in den Kommentar, und zwar auch bei PLUS.
 
-- PLUS: Aufgabe vollständig gelöst; höchstens ein oder zwei kleine Fehler.
-- PLUS_WELLE: Aufgabe fast vollständig gelöst; kann mehrere kleine Fehler enthalten (z. B. fehlende Semikolons, Tippfehler) oder einen kleinen Fehler im Ergebnis.
-- WELLE: Im Großen und Ganzen in Ordnung, aber einige Fehler im Ergebnis oder in der Struktur (z. B. fehlende Zeilen, falsche Gruppierung, falscher Join-Typ).
-- MINUS_WELLE: Erhebliche Fehler; wesentliche Teile der Aufgabe falsch oder nicht gelöst.
-- MINUS: Keine Abgabe oder nur Gerüste und Ansätze ohne erkennbaren Aufwand.
+- PLUS: Jeder verlangte Teil (z. B. jede Abfrage, Tabelle oder Anweisung) wurde erkennbar versucht, egal wie viele Fehler darin sind. Auch eine Abfrage, die nicht läuft oder ein falsches Ergebnis liefert, gilt als bearbeitet.
+- WELLE: Mindestens ein verlangter Teil fehlt ganz oder ist nur ein leeres Gerüst (z. B. nur die Nummer oder der Text der Aufgabe, nur das Wort SELECT). Im Kommentar nennen, was fehlt.
+- MINUS: Keine Abgabe, leere Abgabe oder nur die unveränderte Vorlage.
+
+PLUS_WELLE und MINUS_WELLE werden nie vergeben, auch wenn OUTPUT_SCHEMA.md sie erlaubt.
+
+Zusatz- und Bonusaufgaben zählen nicht zu den verlangten Teilen. Ist unklar, ob ein Teil versucht wurde oder fehlt, gilt er als versucht. Vorgehen: die verlangten Teile der Aufgabenstellung auflisten, für jeden prüfen, ob ein eigener Versuch vorhanden ist, daraus das Symbol ableiten und erst danach die Qualität für den Kommentar ansehen.
 
 ## Punkte (Beurteilung mit Punkten)
 
@@ -55,9 +59,9 @@ Großzügig beurteilen: Entscheidend ist, ob die Aufgabe gelöst wurde, nicht ob
 
 ## Sonderfälle
 
-- Leere oder unvollständige Abgabe: nur das Vorhandene beurteilen; die niedrigste Stufe gilt nur, wenn nichts oder nur ein Gerüst ohne erkennbaren Aufwand abgegeben wurde.
-- Abgabe ohne Bezug zur Aufgabe: niedrigste Stufe bzw. 0 Punkte; im Kommentar sachlich festhalten, dass die Aufgabe nicht bearbeitet wurde.
-- Syntaktisch ungültige oder auf PostgreSQL nicht lauffähige Anweisung: als Fehler werten, nicht als ungelöste Aufgabe. Ist die Absicht klar erkennbar (z. B. fehlendes Semikolon, Tippfehler, vertauschte Schlüsselwörter), zählt es als kleiner Fehler.
+- Leere Abgabe: MINUS bzw. 0 Punkte. Unvollständige Abgabe: WELLE bzw. Punkte für das Vorhandene.
+- Abgabe ohne Bezug zur Aufgabe: zählt als fehlende Abgabe, also MINUS bzw. 0 Punkte; im Kommentar sachlich festhalten, dass die Aufgabe nicht bearbeitet wurde.
+- Syntaktisch ungültige oder auf PostgreSQL nicht lauffähige Anweisung: gilt beim Symbol als bearbeitet; den Fehler im Kommentar erklären. Bei Punkten als Fehler werten, nicht als ungelöste Aufgabe. Ist die Absicht klar erkennbar (z. B. fehlendes Semikolon, Tippfehler, vertauschte Schlüsselwörter), zählt es als kleiner Fehler.
 - Offensichtliche Kopie der Musterlösung: die Arbeit wie jede andere beurteilen und im Kommentar neutral vermerken, dass sie der Musterlösung stark entspricht. Keine Vorwürfe, keine Mutmaßungen über Herkunft.
 
 ## Kommentar

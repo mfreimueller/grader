@@ -100,20 +100,47 @@ function readEntry(zip: yauzl.ZipFile, entry: yauzl.Entry): Promise<Buffer | nul
   });
 }
 
+type OpenZip = (
+  options: yauzl.Options,
+  callback: (error: Error | null, zip: yauzl.ZipFile | undefined) => void,
+) => void;
+
+/** Largest uncompressed size accepted for the entry with this name. */
+type FileLimit = (name: string) => number;
+
 /**
  * Reads a zip into memory under hard limits: entry count, declared size per file and in total
  * (`readEntry` also counts the bytes actually delivered).
- * `shouldSkip` entries are never read.
+ * `shouldSkip` entries are never read. `fileLimit` overrides `limits.maxFileBytes` per entry name.
  */
 export function readZip(
   file: string,
   limits: WorkspaceLimits,
   shouldSkip: (name: string) => boolean,
+  fileLimit?: FileLimit,
+): Promise<Result<ZipItem[]>> {
+  return readArchive((options, callback) => yauzl.open(file, options, callback), limits, shouldSkip, fileLimit);
+}
+
+/** Like `readZip`, for an archive that is already in memory. */
+export function readZipBuffer(
+  data: Buffer,
+  limits: WorkspaceLimits,
+  shouldSkip: (name: string) => boolean,
+  fileLimit?: FileLimit,
+): Promise<Result<ZipItem[]>> {
+  return readArchive((options, callback) => yauzl.fromBuffer(data, options, callback), limits, shouldSkip, fileLimit);
+}
+
+function readArchive(
+  open: OpenZip,
+  limits: WorkspaceLimits,
+  shouldSkip: (name: string) => boolean,
+  fileLimit: FileLimit = () => limits.maxFileBytes,
 ): Promise<Result<ZipItem[]>> {
   return new Promise((resolve) => {
     // decodeStrings:false → yauzl does not reject unsafe names itself; they are reported per entry.
-    yauzl.open(
-      file,
+    open(
       { lazyEntries: true, autoClose: true, decodeStrings: false, validateEntrySizes: false },
       (openError, zip) => {
         if (openError || !zip) return resolve(failure("corrupt archive"));
@@ -151,7 +178,7 @@ export function readZip(
             items.push({ kind: "symlink", name });
           } else if (entry.isEncrypted()) {
             items.push({ kind: "encrypted", name });
-          } else if (entry.uncompressedSize > limits.maxFileBytes) {
+          } else if (entry.uncompressedSize > fileLimit(name)) {
             items.push({ kind: "too-large", name });
           } else {
             declaredTotal += entry.uncompressedSize;

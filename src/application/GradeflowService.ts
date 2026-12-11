@@ -12,6 +12,7 @@ import { generateId } from '../domain/shared/IdGenerator';
 import { Result } from '../domain/shared/Result';
 import { NotFoundError, ValidationError } from '../shared/errors';
 import { buildJideWorkspace, forgetExcludedFiles, JIDE_NOT_AVAILABLE, loadJideRun, reviewOf, sendToJide } from './GradeflowJide';
+import { noHandinRows, savableStudentIds } from './GradeflowNoHandin';
 import { checkInput, checkJideInput, currentResults } from './GradeflowPrepare';
 import type { RunState } from './GradeflowRunState';
 import { saveRows } from './GradeflowSaver';
@@ -70,6 +71,7 @@ export class GradeflowService {
       skill,
       students,
       match,
+      unrecognised: grouped.unrecognised.length,
       pseudonyms: null,
       workspace: null,
       abort: null,
@@ -103,6 +105,7 @@ export class GradeflowService {
       skill,
       students,
       match,
+      unrecognised: 0,
       pseudonyms: null,
       workspace: null,
       abort: null,
@@ -250,20 +253,24 @@ export class GradeflowService {
       `run costUsd=${outcome.value.costUsd ?? 0} durationMs=${outcome.value.durationMs} rows=${pseudonyms.size} missing=${parsed.value.missingStudentIds.length}`,
     );
     const { jide } = run;
+    const noHandin = await noHandinRows(this.deps, { ...run, pseudonyms }, current);
     return Result.ok({
       source: jide ? 'jide' : 'moodle',
-      rows: pseudonyms.studentIds().map((studentId) => {
-        const proposal = proposals.get(studentId);
-        const review = jide ? reviewOf(jide, studentId, proposal?.lineComments ?? []) : undefined;
-        return {
-          studentId,
-          proposal: proposal ? { symbol: proposal.symbol, score: proposal.score } : null,
-          comment: proposal?.comment ?? '',
-          flags: proposal?.flags ?? [],
-          current: current.get(studentId) ?? null,
-          ...(review ? { jide: review } : {}),
-        };
-      }),
+      rows: [
+        ...pseudonyms.studentIds().map((studentId) => {
+          const proposal = proposals.get(studentId);
+          const review = jide ? reviewOf(jide, studentId, proposal?.lineComments ?? []) : undefined;
+          return {
+            studentId,
+            proposal: proposal ? { symbol: proposal.symbol, score: proposal.score } : null,
+            comment: proposal?.comment ?? '',
+            flags: proposal?.flags ?? [],
+            current: current.get(studentId) ?? null,
+            ...(review ? { jide: review } : {}),
+          };
+        }),
+        ...noHandin,
+      ],
       missingStudentIds: parsed.value.missingStudentIds,
       costUsd: outcome.value.costUsd,
       durationMs: outcome.value.durationMs,
@@ -286,13 +293,16 @@ export class GradeflowService {
     const graderRows = run.jide ? rows.map((row) => (row.skipGrader ? { ...row, include: false } : row)) : rows;
     const saved = await saveRows(
       this.deps,
-      { assessmentId: run.assessment.id, gradingType: run.assessment.gradingType, studentIds: run.pseudonyms.studentIds() },
+      { assessmentId: run.assessment.id, gradingType: run.assessment.gradingType, studentIds: savableStudentIds(run, run.pseudonyms.studentIds()) },
       graderRows,
       overwriteConfirmed,
     );
     if (!saved.ok) return Result.fail(saved.error);
     // Saving in Grader and sending to J;DE are independent: each is reported on its own, nothing is dropped silently.
-    const sent = run.jide ? await sendToJide(this.deps, run.jide, rows) : null;
+    // Rows of students without a hand-in have nothing to send to J;DE.
+    const { pseudonyms } = run;
+    const withHandin = rows.filter((row) => pseudonyms.tokenOf(row.studentId) !== null);
+    const sent = run.jide ? await sendToJide(this.deps, run.jide, withHandin) : null;
     const result: SaveResultDto = sent ? { ...saved.value, jide: sent } : saved.value;
     // The hand-ins must not linger; the rows stay so the teacher can retry the failed ones.
     await this.dropWorkspace(run);

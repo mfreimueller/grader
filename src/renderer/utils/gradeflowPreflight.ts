@@ -11,10 +11,19 @@ const KIND_LABELS: Readonly<Record<WorkspaceEntryKindDto, string>> = {
   'nested-archive': 'Archiv im Archiv, nicht entpackt',
   'archive-error': 'Archiv konnte nicht gelesen werden',
   'unsupported-archive': 'Archivformat nicht unterstützt',
+  'docx-report': 'Word → Formatbericht',
+  'unreadable-docx': 'Word-Datei unlesbar',
+  'unsupported-format': 'Format nicht unterstützt (.doc)',
 };
 
 /** Only files that made it into the workspace can still be removed from it. */
-const IN_WORKSPACE: ReadonlySet<WorkspaceEntryKindDto> = new Set(['text', 'binary']);
+const IN_WORKSPACE: ReadonlySet<WorkspaceEntryKindDto> = new Set([
+  'text',
+  'binary',
+  'docx-report',
+  'unreadable-docx',
+  'unsupported-format',
+]);
 
 export interface PreflightFileView {
   key: string;

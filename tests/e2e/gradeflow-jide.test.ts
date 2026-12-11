@@ -101,7 +101,9 @@ test('J;DE hand-ins are linked, reviewed with their line comments, saved in Grad
 
   // 5. Prüfen: code with the line comment of the fake agent; the teacher edits one of them.
   await expect(main.getByTestId('gradeflow-review')).toBeVisible({ timeout: 20000 });
-  await expect(main.getByTestId('gradeflow-review-row')).toHaveCount(2);
+  // Two graded rows plus the third student, who has no hand-in (held: J;DE has an unassigned hand-in).
+  await expect(main.getByTestId('gradeflow-review-row')).toHaveCount(3);
+  await expect(main.getByTestId('gradeflow-no-handin')).toHaveCount(1);
   const codeRows = main.getByTestId('gradeflow-jide-code-row');
   await codeRows.first().locator('summary').click();
   await expect(main.getByTestId('jide-line-comment').first().locator('textarea')).toHaveValue('Testzeilenkommentar');

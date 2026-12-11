@@ -18,9 +18,10 @@ import type {
   JideWorkspaceBuilder,
   JideWorkspaceFile,
 } from "../../domain/gradeflow/JideWorkspaceBuilder";
-import { isSkippedMaterialPath } from "../../domain/gradeflow/handinFileRules";
+import { docxKind, isSkippedMaterialPath } from "../../domain/gradeflow/handinFileRules";
 import { Result } from "../../domain/shared/Result";
 import { ValidationError } from "../../shared/errors";
+import { writeMaterialReport } from "./DocxReportWriter";
 import { HandinCopier } from "./HandinCopier";
 import { readZip } from "./ZipReader";
 import { copyMaterialDir } from "./MaterialCopier";
@@ -141,6 +142,9 @@ export class FsHandinWorkspaceBuilder implements HandinWorkspaceBuilder, JideWor
         if (!isStrictlyInside(target, destination)) continue;
         await fs.mkdir(path.dirname(destination), { recursive: true });
         await fs.writeFile(destination, item.data);
+        if (docxKind(item.name) === "docx") {
+          await writeMaterialReport(item.data, destination, path.basename(destination), this.limits);
+        }
       }
     } finally {
       await fs.rm(staging, { recursive: true, force: true });
@@ -154,8 +158,12 @@ export class FsHandinWorkspaceBuilder implements HandinWorkspaceBuilder, JideWor
     kind: MaterialKind,
   ): Promise<void> {
     const target = path.join(root, workspaceMaterialName(role, kind, path.extname(source)));
-    if (kind === "file") await fs.copyFile(source, target);
-    else await copyMaterialDir(role, source, target, this.limits);
+    if (kind === "directory") return copyMaterialDir(role, source, target, this.limits);
+    await fs.copyFile(source, target);
+    // A Word file cannot be read by the agent: its formatting report goes next to the copy.
+    if (docxKind(target) === "docx" && (await fs.stat(source)).size <= this.limits.maxArchiveBytes) {
+      await writeMaterialReport(await fs.readFile(source), target, path.basename(target), this.limits);
+    }
   }
 
   private async populate(

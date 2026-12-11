@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { FsHandinWorkspaceBuilder } from "../../../../src/infrastructure/gradeflow/FsHandinWorkspaceBuilder";
 import { PseudonymMap } from "../../../../src/domain/gradeflow/PseudonymMap";
+import { buildDocx } from "./docxFixture";
 import { buildZip } from "./zipFixture";
 import { Harness, walk } from "./workspaceHarness";
 
@@ -49,6 +50,15 @@ describe("Workspace content (Definition of Done: no student names)", () => {
         { name: "pic.png", data: Buffer.from([0x89, 0x50, 0x00, 0x47]) },
       ]),
     );
+    await h.write(
+      GRUBER,
+      "Hannes Gruber Arbeit.docx",
+      buildDocx({
+        bodyText: "Abgabe von Hannes Gruber (GRUBER, HANNES)",
+        headerText: "Jörg Müller",
+        creator: "Hannes Gruber",
+      }),
+    );
     await h.write(GRUBER_TEXT, "onlinetext.html", "<p>Hannes Gruber</p>");
     await h.write(MUELLER, "Joerg_Mueller.txt", "Jörg Müller / Joerg Mueller / MÜLLER, JÖRG / Jorg Muller\n");
     await h.write(MUELLER, "Mueller Joerg.rar", "rar");
@@ -95,6 +105,7 @@ describe("Workspace content (Definition of Done: no student names)", () => {
       "Abgabe STUDENT/.git": "skipped",
       "Abgabe STUDENT/pic.png": "binary",
       "onlinetext.html": "text",
+      "STUDENT Arbeit.docx.format.md": "docx-report",
     });
     expect(Object.values(kinds(gToken))).toContain("archive-error");
     expect(kinds(mToken)).toMatchObject({

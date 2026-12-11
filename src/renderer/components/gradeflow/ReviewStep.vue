@@ -5,6 +5,7 @@
       Dies sind Vorschläge der KI. Prüfen und ändern Sie sie; gespeichert wird nur, was angehakt ist.
       <template v-if="g.isJide">
         Beim Speichern wird die Beurteilung mit Kommentar und Zeilenkommentaren auch an J;DE gesendet; die Schüler/innen sehen sie dort sofort.
+        {{ NO_HANDIN_JIDE_HINT }}
       </template>
       <template v-if="g.proposals">
         Dauer {{ seconds(g.proposals.durationMs) }} s<template v-if="g.proposals.costUsd !== null">, Kosten ca. {{ g.proposals.costUsd.toFixed(2).replace('.', ',') }} USD</template>.
@@ -32,6 +33,7 @@
           <td>
             {{ name(row.studentId) }}
             <span v-if="!row.hasProposal" class="gf-badge gf-badge--warn">kein Vorschlag</span>
+            <span v-if="row.noHandin" class="gf-badge gf-badge--warn" data-testid="gradeflow-no-handin">keine Abgabe</span>
             <span v-if="row.saved" class="gf-badge">gespeichert</span>
             <span v-if="row.replaces" class="gf-badge gf-badge--warn">ersetzt Ergebnis</span>
             <span v-if="row.jide?.status === 'sent'" class="gf-badge" data-testid="gradeflow-jide-sent">an J;DE gesendet</span>
@@ -59,6 +61,7 @@
             <div v-if="row.jide?.status === 'error'" class="gf-problem" data-testid="gradeflow-jide-error">
               Nicht an J;DE gesendet: {{ row.jide.message }}
             </div>
+            <div v-if="noHandinHint(row.noHandin)" class="gf-hint" data-testid="gradeflow-no-handin-hint">{{ noHandinHint(row.noHandin) }}</div>
             <div v-if="row.jide?.status === 'newer-handin'" class="gf-hint">
               Nicht an J;DE gesendet. Die Schülerin bzw. der Schüler hat danach erneut abgegeben; starten Sie Gradeflow erneut, um die neue Abgabe zu bewerten.
             </div>
@@ -114,7 +117,7 @@ import { computed } from 'vue';
 import type { GradeflowState } from '../../controllers/useGradeflow';
 import ConfirmDialog from '../course/grid/ConfirmDialog.vue';
 import { studentLabel } from '../../utils/gradeflowMatching';
-import { currentLabel } from '../../utils/gradeflowReview';
+import { currentLabel, NO_HANDIN_JIDE_HINT, noHandinHint } from '../../utils/gradeflowReview';
 import JideCodeReview from './JideCodeReview.vue';
 import { symbolGlyph, symbolName } from '../../utils/sessionGridLabels';
 import { GRID_SYMBOLS } from '../../utils/sessionGridModel';

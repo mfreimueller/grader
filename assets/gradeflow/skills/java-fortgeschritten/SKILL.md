@@ -14,7 +14,9 @@ description: Java, Fortgeschrittenenniveau: bewertet werden Korrektheit, Struktu
 
 ## Maßstab
 
-Zuerst zählt, ob die Anforderungen erfüllt und die Logik korrekt ist. Darüber hinaus fließt die Qualität der Umsetzung ein:
+Die folgenden Punkte bestimmen den Inhalt des Kommentars und, falls Punkte vergeben werden, die Punkte. Auf das Symbol haben sie keinen Einfluss; dafür zählt nur die Vollständigkeit (siehe Symbole).
+
+Zuerst zählt, ob die Anforderungen erfüllt und die Logik korrekt ist. Darüber hinaus zählt die Qualität der Umsetzung:
 
 - Struktur: sinnvolle Aufteilung in Methoden und Klassen; keine überlangen Methoden.
 - Namensgebung nach Java-Konventionen: camelCase für Variablen und Methoden, PascalCase für Klassen, UPPER_SNAKE_CASE für Konstanten.
@@ -23,17 +25,19 @@ Zuerst zählt, ob die Anforderungen erfüllt und die Logik korrekt ist. Darüber
 - Kein duplizierter Code.
 - Collections und Generics werden passend verwendet (z. B. List statt Array, wo Größe variabel ist; keine Raw Types).
 
-Ein einzelner Mangel senkt die Beurteilung nur leicht; mehrere Mängel oder ein falsches Kernergebnis senken sie deutlich.
+Bei Punkten: Ein einzelner Mangel senkt die Beurteilung nur leicht; mehrere Mängel oder ein falsches Kernergebnis senken sie deutlich.
 
 ## Symbole (Beurteilung ohne Punkte)
 
-Großzügig beurteilen: Entscheidend ist, ob die Aufgabe gelöst wurde, nicht ob der Code fehlerfrei ist. Kleine Fehler wie ein fehlendes Semikolon, ein Tippfehler, ein fehlender Import, ein unglücklicher Name oder ein vergessener Randfall kosten höchstens eine Stufe. Im Zweifel gilt die bessere Stufe.
+Das Symbol sagt nur, ob die Aufgabe bearbeitet wurde, nicht wie gut. Fehler senken das Symbol nie: Die Schüler/innen sollen ehrlich und selbstständig arbeiten und aus Fehlern lernen können. Benotet wird das Können bei Prüfungen, nicht hier. Fehler gehören in den Kommentar, und zwar auch bei PLUS.
 
-- PLUS: Aufgabe vollständig gelöst; höchstens ein oder zwei kleine Fehler.
-- PLUS_WELLE: Aufgabe fast vollständig gelöst; kann mehrere kleine Fehler enthalten (z. B. fehlende Semikolons, Tippfehler) oder einen kleinen Fehler in der Logik.
-- WELLE: Im Großen und Ganzen in Ordnung, aber einige Fehler in Logik oder Struktur (z. B. einzelne Anforderungen fehlerhaft, Randfälle falsch behandelt).
-- MINUS_WELLE: Erhebliche Fehler; wesentliche Teile der Aufgabe falsch oder nicht gelöst.
-- MINUS: Keine Abgabe oder nur Gerüste und Ansätze ohne erkennbaren Aufwand.
+- PLUS: Jeder verlangte Teil (z. B. jede Methode, Klasse oder Funktion) wurde erkennbar versucht, egal wie viele Fehler darin sind. Auch Code, der nicht kompiliert, falsche Ergebnisse liefert oder abbricht, gilt als bearbeitet.
+- WELLE: Mindestens ein verlangter Teil fehlt ganz oder ist nur ein leeres Gerüst (z. B. leerer Methodenrumpf, nur TODO, nur ein Platzhalter-Rückgabewert). Im Kommentar nennen, was fehlt.
+- MINUS: Keine Abgabe, leere Abgabe oder nur der unveränderte Vorlagecode.
+
+PLUS_WELLE und MINUS_WELLE werden nie vergeben, auch wenn OUTPUT_SCHEMA.md sie erlaubt.
+
+Zusatz- und Bonusaufgaben zählen nicht zu den verlangten Teilen. Ist unklar, ob ein Teil versucht wurde oder fehlt, gilt er als versucht. Vorgehen: die verlangten Teile der Aufgabenstellung auflisten, für jeden prüfen, ob ein eigener Versuch vorhanden ist, daraus das Symbol ableiten und erst danach die Qualität für den Kommentar ansehen.
 
 ## Punkte (Beurteilung mit Punkten)
 
@@ -44,9 +48,9 @@ Großzügig beurteilen: Entscheidend ist, ob die Aufgabe gelöst wurde, nicht ob
 
 ## Sonderfälle
 
-- Leere oder unvollständige Abgabe: nur das Vorhandene beurteilen; die niedrigste Stufe gilt nur, wenn nichts oder nur ein Gerüst ohne erkennbaren Aufwand abgegeben wurde.
-- Abgabe ohne Bezug zur Aufgabe: niedrigste Stufe bzw. 0 Punkte; im Kommentar sachlich festhalten, dass die Aufgabe nicht bearbeitet wurde.
-- Nicht kompilierbarer Code: als Fehler werten, nicht als ungelöste Aufgabe. Durch Lesen einschätzen, wie groß der Fehler ist: Tippfehler, fehlende Semikolons oder Imports zählen als kleine Fehler; ist die Logik trotz größerer Compilerfehler erkennbar, nach der Logik beurteilen und die Fehler als erhebliche Mängel werten.
+- Leere Abgabe: MINUS bzw. 0 Punkte. Unvollständige Abgabe: WELLE bzw. Punkte für das Vorhandene.
+- Abgabe ohne Bezug zur Aufgabe: zählt als fehlende Abgabe, also MINUS bzw. 0 Punkte; im Kommentar sachlich festhalten, dass die Aufgabe nicht bearbeitet wurde.
+- Nicht kompilierbarer Code: gilt beim Symbol als bearbeitet; den Fehler im Kommentar erklären. Bei Punkten als Fehler werten, nicht als ungelöste Aufgabe. Durch Lesen einschätzen, wie groß der Fehler ist: Tippfehler, fehlende Semikolons oder Imports zählen als kleine Fehler; ist die Logik trotz größerer Compilerfehler erkennbar, nach der Logik beurteilen und die Fehler als erhebliche Mängel werten.
 - Offensichtliche Kopie der Musterlösung: die Arbeit wie jede andere beurteilen und im Kommentar neutral vermerken, dass sie der Musterlösung stark entspricht. Keine Vorwürfe, keine Mutmaßungen über Herkunft.
 
 ## Kommentar

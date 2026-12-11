@@ -12,7 +12,10 @@ export type WorkspaceEntryKind =
   | "too-large"
   | "nested-archive"
   | "archive-error"
-  | "unsupported-archive";
+  | "unsupported-archive"
+  | "docx-report"
+  | "unreadable-docx"
+  | "unsupported-format";
 
 /** One line of the pre-flight report. `path` is scrubbed and relative to `handins/<token>/`. */
 export interface WorkspaceReportEntry {

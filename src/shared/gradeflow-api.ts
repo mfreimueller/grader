@@ -8,7 +8,10 @@ export type WorkspaceEntryKindDto =
   | 'too-large'
   | 'nested-archive'
   | 'archive-error'
-  | 'unsupported-archive';
+  | 'unsupported-archive'
+  | 'docx-report'
+  | 'unreadable-docx'
+  | 'unsupported-format';
 
 export interface SkillDto {
   id: string;
@@ -116,6 +119,13 @@ export interface JideReviewDto {
   graded: boolean;
 }
 
+/** Why a student without a hand-in is not ticked: `null` means nothing holds the row back. */
+export type NoHandinHold = 'has-result' | 'absent' | 'unassigned-handins' | null;
+
+export interface NoHandinDto {
+  hold: NoHandinHold;
+}
+
 export interface ReviewRowDto {
   studentId: string;
   proposal: { symbol: string | null; score: number | null } | null;
@@ -124,6 +134,8 @@ export interface ReviewRowDto {
   current: CurrentResultDto | null;
   /** J;DE runs only. */
   jide?: JideReviewDto;
+  /** Set only on the rows that propose MINUS for a student without a hand-in. */
+  noHandin?: NoHandinDto;
 }
 
 export interface ProposalsDto {
